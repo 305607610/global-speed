@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Global Speed · 规则管理</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="page-header">
+        <div class="brand">
+          <img class="logo" src="../icons/icon48.png" alt="" width="46" height="46" />
+          <div>
+            <h1>Global Speed</h1>
+          </div>
+        </div>
+      </header>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>默认设置</h2>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-copy">
+            <span class="setting-title">启用扩展</span>
+          </div>
+          <label class="switch" title="启用 / 暂停">
+            <input id="enabled" type="checkbox" role="switch" aria-label="启用扩展" />
+            <span class="track" aria-hidden="true"></span>
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-copy">
+            <span class="setting-title">默认速度</span>
+          </div>
+          <div class="number-wrap">
+            <input
+              id="defaultSpeed"
+              type="number"
+              min="0.1"
+              max="16"
+              step="0.01"
+              aria-label="默认播放速度"
+            />
+            <span class="suffix">×</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>站点规则</h2>
+        </div>
+
+        <form id="addForm" class="add-form" autocomplete="off">
+          <input
+            id="addDomain"
+            type="text"
+            placeholder="example.com 或粘贴网址"
+            aria-label="域名或网址"
+            spellcheck="false"
+          />
+          <div class="number-wrap">
+            <input
+              id="addSpeed"
+              type="number"
+              min="0.1"
+              max="16"
+              step="0.01"
+              value="1.5"
+              aria-label="站点速度"
+            />
+            <span class="suffix">×</span>
+          </div>
+          <button class="primary" type="submit">添加规则</button>
+        </form>
+
+        <div id="limitHint" class="limit-hint hidden"></div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">域名</th>
+                <th scope="col" class="speed-col">速度</th>
+                <th scope="col" class="actions-col"><span class="sr-only">操作</span></th>
+              </tr>
+            </thead>
+            <tbody id="rulesBody"></tbody>
+          </table>
+          <div id="emptyState" class="empty hidden">
+            <p>还没有站点规则</p>
+            <p class="muted">在任意网站调速后会自动记录。</p>
+          </div>
+        </div>
+
+        <p id="rulesCount" class="count">共 0 条规则</p>
+      </section>
+
+      <p class="shortcut-hint">
+        <kbd>Alt</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd> 调速 · <kbd>Alt</kbd> + <kbd>0</kbd> 跟随默认
+      </p>
+
+      <footer class="page-footer">
+        设置仅保存在浏览器同步存储中。
+      </footer>
+    </div>
+
+    <div id="toast" class="toast hidden" role="status"></div>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

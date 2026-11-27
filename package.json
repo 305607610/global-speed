@@ -1,0 +1,12 @@
+{
+  "name": "global-speed-extension",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Chrome/Edge extension for per-site video playback speed control",
+  "scripts": {
+    "test": "node --test test/unit.test.mjs",
+    "icons": "python -I tools/generate-icons.py",
+    "pack": "node tools/package.mjs"
+  }
+}

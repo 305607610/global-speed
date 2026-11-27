@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Global Speed · iframe 测试</title>
+    <link rel="stylesheet" href="test.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <h1>跨域 iframe</h1>
+        <p>此页面的源与顶层不同，用来验证所有帧都能收到同一速度。</p>
+      </header>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>iframe 内视频</h2>
+          <span id="rate" class="rate">—</span>
+        </div>
+        <p id="status" class="status">正在本地生成示例视频…</p>
+        <video id="video" controls muted loop playsinline></video>
+      </section>
+    </div>
+
+    <script src="video.js"></script>
+    <script>
+      (() => {
+        const status = document.getElementById('status');
+        const video = document.getElementById('video');
+        const rate = document.getElementById('rate');
+
+        const update = () => {
+          rate.textContent = `${Number(video.playbackRate).toFixed(2)}×`;
+        };
+        ['ratechange', 'loadedmetadata', 'play', 'playing'].forEach((eventName) => {
+          video.addEventListener(eventName, update);
+        });
+        update();
+
+        window.DemoVideo.createDemoVideo()
+          .then((url) => {
+            video.src = url;
+            video.play().catch(() => {});
+            status.textContent = 'iframe 示例视频已生成。';
+          })
+          .catch((error) => {
+            status.textContent = error.message;
+            status.classList.add('error');
+          });
+      })();
+    </script>
+  </body>
+</html>

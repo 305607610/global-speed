@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Global Speed · 测试页</title>
+    <link rel="stylesheet" href="test.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <h1>Global Speed · 测试页</h1>
+        <p>
+          用于验证视频接管、动态插入、快捷键与跨域 iframe。本地生成示例视频，无需联网。
+        </p>
+      </header>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>主视频</h2>
+          <span id="rate" class="rate">—</span>
+        </div>
+        <p id="status" class="status">正在本地生成示例视频…</p>
+        <video id="video" controls muted loop playsinline></video>
+        <div class="actions">
+          <button id="insert" type="button" disabled>插入新视频（测试动态监听）</button>
+        </div>
+        <div id="extra"></div>
+      </section>
+
+      <section class="card">
+        <h2>快捷键</h2>
+        <p class="status">
+          点击页面空白处后按 <kbd>Alt</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd> 调速，
+          <kbd>Alt</kbd> + <kbd>0</kbd> 恢复默认。输入框内不应触发快捷键。
+        </p>
+        <input id="note" type="text" placeholder="在这里输入时快捷键应被忽略" />
+      </section>
+
+      <section class="card">
+        <h2>跨域 iframe</h2>
+        <p id="frameNote" class="status">正在准备 iframe…</p>
+        <iframe id="frame" title="跨域 iframe 视频测试" loading="lazy"></iframe>
+      </section>
+    </div>
+
+    <script src="video.js"></script>
+    <script>
+      (() => {
+        const status = document.getElementById('status');
+        const video = document.getElementById('video');
+        const rate = document.getElementById('rate');
+        const insert = document.getElementById('insert');
+        const extra = document.getElementById('extra');
+
+        let objectUrl = null;
+
+        function bindReadout(target, output) {
+          const update = () => {
+            output.textContent = `${Number(target.playbackRate).toFixed(2)}×`;
+          };
+          ['ratechange', 'loadedmetadata', 'play', 'playing'].forEach((eventName) => {
+            target.addEventListener(eventName, update);
+          });
+          update();
+        }
+
+        bindReadout(video, rate);
+
+        async function boot() {
+          try {
+            objectUrl = await window.DemoVideo.createDemoVideo();
+            video.src = objectUrl;
+            video.play().catch(() => {});
+            status.textContent = '示例视频已生成，正在循环播放。';
+            insert.disabled = false;
+          } catch (error) {
+            status.textContent = error.message;
+            status.classList.add('error');
+          }
+        }
+
+        insert.addEventListener('click', () => {
+          if (!objectUrl) return;
+          const wrapper = document.createElement('div');
+          wrapper.className = 'extra-video';
+          const next = document.createElement('video');
+          next.src = objectUrl;
+          next.muted = true;
+          next.loop = true;
+          next.playsInline = true;
+          next.controls = true;
+          const output = document.createElement('span');
+          bindReadout(next, output);
+          wrapper.append(next, output);
+          extra.appendChild(wrapper);
+          next.play().catch(() => {});
+        });
+
+        function setupIframe() {
+          const frame = document.getElementById('frame');
+          const note = document.getElementById('frameNote');
+
+          if (location.protocol !== 'http:' && location.protocol !== 'https:') {
+            note.textContent = '请通过本地 HTTP 服务打开本页，才能测试跨域 iframe。';
+            frame.remove();
+            return;
+          }
+          if (location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+            note.textContent =
+              '请使用 http://localhost 或 http://127.0.0.1 打开本页；当前主机名无法自动构造跨域地址。';
+            frame.remove();
+            return;
+          }
+
+          const url = new URL(location.href);
+          url.hostname = location.hostname === 'localhost' ? '127.0.0.1' : 'localhost';
+          url.pathname = url.pathname.replace(/[^/]*$/, 'frame.html');
+          frame.src = url.href;
+          note.innerHTML = `iframe 源：<code>${url.href}</code>`;
+        }
+
+        boot();
+        setupIframe();
+      })();
+    </script>
+  </body>
+</html>

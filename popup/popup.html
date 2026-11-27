@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Global Speed</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="app" id="app">
+      <header class="topbar">
+        <div class="brand">
+          <img class="logo" src="../icons/icon48.png" alt="" width="34" height="34" />
+          <div class="brand-text">
+            <h1>Global Speed</h1>
+          </div>
+        </div>
+        <label class="switch" title="启用 / 暂停">
+          <input id="enabled" type="checkbox" role="switch" aria-label="启用扩展" />
+          <span class="track" aria-hidden="true"></span>
+        </label>
+      </header>
+
+      <div id="loading" class="notice">正在读取…</div>
+
+      <div id="unsupported" class="notice notice-warn hidden">
+        <p id="unsupportedText">此页面不支持调速。</p>
+        <button id="openOptionsUnsupported" class="link" type="button">打开规则管理</button>
+      </div>
+
+      <main id="main" class="hidden">
+        <section class="card site-card">
+          <div class="site-line">
+            <span id="host" class="host">example.com</span>
+            <span id="scopeTag" class="tag hidden">父域规则</span>
+          </div>
+
+          <div class="speed-line">
+            <div class="speed-value" aria-live="polite">
+              <span id="speedValue">1</span><span class="unit">×</span>
+            </div>
+            <div class="steppers" role="group" aria-label="微调速度">
+              <button id="minus" class="step" type="button" aria-label="减速">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" /></svg>
+              </button>
+              <button id="plus" class="step" type="button" aria-label="加速">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12" /></svg>
+              </button>
+            </div>
+          </div>
+
+          <div id="presets" class="presets" aria-label="常用速度"></div>
+
+          <input
+            id="speedRange"
+            class="range"
+            type="range"
+            min="0"
+            max="1000"
+            step="1"
+            aria-label="播放速度"
+          />
+
+          <div class="scale"><span>0.1×</span><span class="scale-one">1×</span><span>16×</span></div>
+
+          <div id="error" class="error hidden" role="alert"></div>
+        </section>
+
+        <footer class="footer">
+          <button id="clearRule" class="link hidden" type="button">跟随默认</button>
+          <button id="openOptions" class="link manage-link" type="button">管理规则</button>
+        </footer>
+      </main>
+    </div>
+
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>
