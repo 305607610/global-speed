@@ -8,18 +8,21 @@
   const SPEED_MIN = 0.1;
   const SPEED_MAX = 16;
   const SCAN_DELAY = 120;
+  const QUALITY_CHANNEL = '__global_speed_quality__';
 
   const state = {
     supported: false,
     enabled: true,
     speed: 1,
     defaultSpeed: 1,
+    forceQuality: false,
     enforce: false,
     ruleDomain: null,
     host: '',
   };
 
   const boundVideos = new WeakSet();
+  let stateLoaded = false;
   let scanTimer = null;
   let toastHost = null;
   let toastText = null;
@@ -104,14 +107,32 @@
     if (typeof message.defaultSpeed === 'number') {
       state.defaultSpeed = clampSpeed(message.defaultSpeed) ?? 1;
     }
+    if (typeof message.forceQuality === 'boolean') state.forceQuality = message.forceQuality;
     if ('ruleDomain' in message) state.ruleDomain = message.ruleDomain;
     if (typeof message.host === 'string') state.host = message.host;
+
+    syncQualityToPage();
 
     if (state.enforce || previousEnforce || force) {
       // When enforcement turns off, push the new (default) speed once so
       // existing videos do not stay stuck at the previous rate.
       const forceOnce = !state.enforce && (previousEnforce || force);
       scanVideos({ apply: true, force: forceOnce });
+    }
+  }
+
+  function syncQualityToPage() {
+    try {
+      window.postMessage(
+        {
+          channel: QUALITY_CHANNEL,
+          type: 'STATE',
+          enabled: Boolean(state.enabled && state.forceQuality),
+        },
+        '*',
+      );
+    } catch {
+      // postMessage can fail in a detached frame; nothing to do.
     }
   }
 
@@ -283,7 +304,14 @@
 
     chrome.runtime.onMessage.addListener((message) => {
       if (message?.type !== MSG.EFFECTIVE_SPEED) return;
+      stateLoaded = true;
       applyState(message, { force: Boolean(message.force) });
+    });
+
+    window.addEventListener('message', (event) => {
+      const data = event?.data;
+      if (!data || data.channel !== QUALITY_CHANNEL || data.type !== 'QUERY') return;
+      if (stateLoaded) syncQualityToPage();
     });
 
     requestState();
@@ -293,6 +321,7 @@
     try {
       const response = await chrome.runtime.sendMessage({ type: MSG.GET_FRAME_STATE });
       if (!response?.ok) throw new Error(response?.error || '状态读取失败');
+      stateLoaded = true;
       applyState(response.state);
     } catch {
       if (initAttempts < 4) {

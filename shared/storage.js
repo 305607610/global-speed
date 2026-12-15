@@ -22,6 +22,8 @@ export async function getSettings() {
   return {
     enabled: typeof stored?.enabled === 'boolean' ? stored.enabled : DEFAULT_SETTINGS.enabled,
     defaultSpeed: clampSpeed(stored?.defaultSpeed) ?? DEFAULT_SETTINGS.defaultSpeed,
+    forceQuality:
+      typeof stored?.forceQuality === 'boolean' ? stored.forceQuality : DEFAULT_SETTINGS.forceQuality,
   };
 }
 
@@ -68,6 +70,9 @@ export function updateSettings(patch) {
       const speed = clampSpeed(patch.defaultSpeed);
       if (speed === null) throw new Error('无效的速度');
       next.defaultSpeed = speed;
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, 'forceQuality')) {
+      next.forceQuality = Boolean(patch.forceQuality);
     }
     await chrome.storage.sync.set({ [STORAGE_KEYS.SETTINGS]: next });
     return next;

@@ -78,6 +78,7 @@ export function resolveEffective(host, settings, rules) {
       enforce: false,
       enabled: false,
       defaultSpeed,
+      forceQuality: false,
       ruleDomain: rule?.domain ?? null,
     };
   }
@@ -88,6 +89,7 @@ export function resolveEffective(host, settings, rules) {
     enforce: Boolean(rule) || defaultSpeed !== SPEED.DEFAULT,
     enabled: true,
     defaultSpeed,
+    forceQuality: settings?.forceQuality === true,
     ruleDomain: rule?.domain ?? null,
   };
 }

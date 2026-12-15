@@ -19,7 +19,7 @@ npm run pack
 - `dist/global-speed-<version>.zip`：上传到商店的 ZIP
 - `dist/global-speed-<version>/`：解压后的运行时目录，可直接「加载已解压的扩展程序」验证
 
-打包脚本只复制运行时文件：`manifest.json`、`background.js`、`content.js`、`shared/`、`popup/`、`options/`、`icons/`。测试页、`app.png`、`tools/`、`README.md`、`package.json` 都不会进入 ZIP。ZIP 根目录必须是 `manifest.json`，脚本会校验。
+打包脚本只复制运行时文件：`manifest.json`、`background.js`、`content.js`、`quality.js`、`shared/`、`popup/`、`options/`、`icons/`。测试页、`app.png`、`tools/`、`README.md`、`package.json` 都不会进入 ZIP。ZIP 根目录必须是 `manifest.json`，脚本会校验。
 
 需要 Python 3（创建 ZIP；也可用 `PYTHON` 环境变量指定解释器）。
 
@@ -43,10 +43,10 @@ npm run pack
    - 小型宣传图 440×280（可选）；顶部宣传图 1400×560（可选）
    - 隐私政策 URL、支持 URL、支持邮箱
 4. 填写 Privacy practices（隐私实务）：
-   - **Single purpose**：控制并记忆 HTML5 视频的站点级播放速度。
+   - **Single purpose**：控制并记忆 HTML5 视频的站点级播放速度，并可选自动选择最高播放画质。
    - **权限理由**：
-     - `http://*/*`、`https://*/*`：视频可能出现在任意网站；扩展需要在页面中查找 `<video>` 并读取顶层域名，以实现按站点调速。扩展不会上传页面内容。
-     - `storage`：保存站点规则、默认速度和开关状态。
+     - `http://*/*`、`https://*/*`：视频可能出现在任意网站；扩展需要在页面中查找 `<video>`、读取顶层域名实现按站点调速，并在开启「默认最高画质」时访问页面播放器的清晰度接口。扩展不会上传页面内容。
+     - `storage`：保存站点规则、默认速度、最高画质开关和总开关状态。
      - 未申请 `tabs` 或 `scripting`，能力保持在最小范围。
    - **远程代码**：No。所有脚本都打包在扩展内，无 `eval`、无远程加载。
    - **数据用途**：不向开发者服务器收集/传输数据。规则保存在 `chrome.storage.sync`，可能由浏览器账号同步；不包含浏览历史或页面内容。
@@ -70,7 +70,7 @@ npm run pack
 
 **简短说明**
 
-> 为任意网站控制 HTML5 视频播放速度，并按站点记住不同倍速。支持 0.1×–16×、快捷键和规则管理。
+> 为任意网站控制 HTML5 视频播放速度，并按站点记住不同倍速；可选默认最高画质。支持 0.1×–16×、快捷键和规则管理。
 
 **详细说明**
 
@@ -82,6 +82,7 @@ Global Speed 让你为不同网站记住不同的视频播放速度。
 · 未标记网站使用默认速度；1× 时不主动干预网站自身速度
 · iframe 内的视频同步使用顶层页面的规则
 · 工具栏徽章显示当前生效倍速
+· 可选「默认最高画质」：在 YouTube、Bilibili、抖音及常见 HLS/DASH 播放器自动选择最高清晰度
 · 独立的规则管理页，可集中增删改
 · 设置保存在浏览器同步存储中，可跨设备同步
 
@@ -91,11 +92,11 @@ Global Speed 让你为不同网站记住不同的视频播放速度。
 **权限理由**（可粘贴到审核说明）
 
 ```text
-This extension has a single purpose: let users control and remember HTML5 video playback speed per website.
+This extension has a single purpose: let users control and remember HTML5 video playback speed per website, with an optional "highest quality" preference.
 
-Host access (http/https): Videos can be embedded on any website. The content script must run on all HTTP(S) pages to locate <video> elements and read the top-level hostname for rule matching. It only changes video.playbackRate and does not read or transmit page content.
+Host access (http/https): Videos can be embedded on any website. The content script must run on all HTTP(S) pages to locate <video> elements and read the top-level hostname for rule matching. When the user enables the optional highest-quality switch, a page-world script selects the highest available quality through the site's player controls or quality API (YouTube, Bilibili, Douyin, or common HLS/DASH player libraries). It does not transmit page content.
 
-Storage: Saves per-site speed rules, the default speed, and the enabled state in chrome.storage.sync. No data is sent to the developer. No remote code is used.
+Storage: Saves per-site speed rules, the default speed, the highest-quality switch, and the enabled state in chrome.storage.sync. No data is sent to the developer. No remote code is used.
 ```
 
 **测试说明**（可粘贴到 Test instructions）

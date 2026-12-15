@@ -167,6 +167,12 @@ body {
   font-weight: 650;
 }
 
+.setting-hint {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 /* Switch ----------------------------------------------------------- */
 
 .switch {

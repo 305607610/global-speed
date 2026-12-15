@@ -22,6 +22,7 @@ const els = {
   plus: document.getElementById('plus'),
   presets: document.getElementById('presets'),
   range: document.getElementById('speedRange'),
+  forceQuality: document.getElementById('forceQuality'),
   clearRule: document.getElementById('clearRule'),
   error: document.getElementById('error'),
   openOptions: document.getElementById('openOptions'),
@@ -79,7 +80,7 @@ async function send(type, payload = {}) {
 
 function render() {
   if (!state) return;
-  const settings = state.settings || { enabled: true, defaultSpeed: SPEED.DEFAULT };
+  const settings = state.settings || { enabled: true, defaultSpeed: SPEED.DEFAULT, forceQuality: false };
   const paused = !settings.enabled;
 
   els.loading.classList.add('hidden');
@@ -104,6 +105,7 @@ function render() {
   }
 
   setDisplayedSpeed(state.speed);
+  els.forceQuality.checked = Boolean(settings.forceQuality);
   setControlsDisabled(paused);
   els.clearRule.classList.toggle('hidden', paused || !state.ruleDomain);
 }
@@ -130,6 +132,7 @@ function setControlsDisabled(disabled) {
   els.minus.disabled = disabled;
   els.plus.disabled = disabled;
   els.range.disabled = disabled;
+  els.forceQuality.disabled = disabled;
   els.clearRule.disabled = disabled;
   for (const button of els.presets.querySelectorAll('button')) {
     button.disabled = disabled;
@@ -192,6 +195,7 @@ function wireEvents() {
     commitSpeed(sliderToSpeed(els.range.value));
   });
 
+  els.forceQuality.addEventListener('change', () => setForceQuality(els.forceQuality.checked));
   els.clearRule.addEventListener('click', clearSiteRule);
   els.openOptions.addEventListener('click', openOptionsPage);
   els.openOptionsUnsupported.addEventListener('click', openOptionsPage);
@@ -264,6 +268,22 @@ async function setEnabled(enabled) {
     }
   } catch (error) {
     els.enabled.checked = !enabled;
+    showError(error.message);
+  }
+}
+
+async function setForceQuality(forceQuality) {
+  try {
+    const response = await send(MSG.SET_FORCE_QUALITY, { forceQuality });
+    if (response.state) {
+      state = response.state;
+      interacting = false;
+      render();
+    } else {
+      await refreshState();
+    }
+  } catch (error) {
+    els.forceQuality.checked = !forceQuality;
     showError(error.message);
   }
 }

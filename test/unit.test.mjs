@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
 
 import {
   findRule,
@@ -91,6 +93,244 @@ test('a rule at exactly 1x still enables enforcement so the badge can show', () 
   assert.equal(result.enforce, true);
   assert.equal(result.speed, 1);
 });
+
+test('resolveEffective carries forceQuality and respects the master switch', () => {
+  assert.equal(
+    resolveEffective('example.com', { enabled: true, defaultSpeed: 1, forceQuality: true }, {}).forceQuality,
+    true,
+  );
+  assert.equal(
+    resolveEffective('example.com', { enabled: true, defaultSpeed: 1, forceQuality: false }, {}).forceQuality,
+    false,
+  );
+  assert.equal(
+    resolveEffective('example.com', { enabled: true, defaultSpeed: 1 }, {}).forceQuality,
+    false,
+  );
+  assert.equal(
+    resolveEffective('example.com', { enabled: false, defaultSpeed: 1, forceQuality: true }, {}).forceQuality,
+    false,
+  );
+});
+
+test('quality helpers pick the best available stream', () => {
+  const code = readFileSync(new URL('../quality.js', import.meta.url), 'utf8');
+  const windowStub = {
+    addEventListener() {},
+    postMessage() {},
+    setInterval,
+    clearInterval,
+  };
+  const context = vm.createContext({
+    window: windowStub,
+    document: { querySelector: () => null },
+    location: { hostname: 'example.test' },
+    setInterval,
+    clearInterval,
+    console,
+  });
+  vm.runInContext(code, context);
+  const api = windowStub.__globalSpeedQuality;
+  assert.ok(api);
+
+  assert.equal(api.pickYouTubeQuality([]), null);
+  assert.equal(api.pickYouTubeQuality(['hd720', 'hd2160', 'hd1080']), 'hd2160');
+  assert.equal(api.pickYouTubeQuality(['hd2160', 'highres']), 'highres');
+  assert.equal(api.pickYouTubeQuality(['unknown-first', 'hd1080']), 'hd1080');
+  assert.equal(api.pickYouTubeQuality(['auto']), null);
+
+  assert.equal(api.pickBilibiliQuality(null), 0);
+  assert.equal(api.pickBilibiliQuality({ accept_quality: [80, 64, 32] }), 80);
+  assert.equal(api.pickBilibiliQuality({ accept_quality: [80, 120] }), 120);
+  assert.equal(api.pickBilibiliQuality({ dash: { video: [{ id: 32 }, { id: 116 }] } }), 116);
+  assert.equal(api.pickBilibiliQuality({ accept_quality: ['x', 0] }), 0);
+
+  assert.equal(api.pickHighestLevelIndex([]), -1);
+  assert.equal(api.pickHighestLevelIndex([{ height: 1080 }, { height: 2160 }, { height: 720 }]), 1);
+  assert.equal(
+    api.pickHighestLevelIndex([
+      { height: 1080, bitrate: 5_000_000 },
+      { height: 1080, bitrate: 8_000_000 },
+      { height: 720, bitrate: 2_000_000 },
+    ]),
+    1,
+  );
+  assert.equal(api.pickHighestLevelIndex([{ label: 'low' }, { label: 'high' }]), 1);
+});
+
+test('quality.js forces the highest YouTube quality when enabled', () => {
+  const code = readFileSync(new URL('../quality.js', import.meta.url), 'utf8');
+  const listeners = {};
+  const calls = [];
+  const player = {
+    getAvailableQualityLevels: () => ['hd720', 'hd1080', 'hd2160'],
+    getPlaybackQuality: () => 'hd720',
+    setPlaybackQualityRange: (min, max) => calls.push(['range', min, max]),
+    setPlaybackQuality: (quality) => calls.push(['quality', quality]),
+  };
+  const windowStub = {
+    addEventListener(type, fn) {
+      (listeners[type] ||= []).push(fn);
+    },
+    postMessage() {},
+  };
+  const context = vm.createContext({
+    window: windowStub,
+    document: { querySelector: (selector) => (selector.includes('movie_player') ? player : null) },
+    location: { hostname: 'www.youtube.com' },
+    setInterval: () => 1,
+    clearInterval() {},
+    console,
+  });
+  vm.runInContext(code, context);
+
+  const onMessage = listeners.message[0];
+  assert.ok(onMessage);
+  onMessage({ data: { channel: '__global_speed_quality__', type: 'STATE', enabled: true } });
+  assert.deepEqual(calls, [
+    ['range', 'hd2160', 'hd2160'],
+    ['quality', 'hd2160'],
+  ]);
+
+  calls.length = 0;
+  onMessage({ data: { channel: '__global_speed_quality__', type: 'STATE', enabled: false } });
+  onMessage({ data: { channel: '__global_speed_quality__', type: 'STATE', enabled: false } });
+  assert.equal(calls.length, 0);
+});
+
+test('quality.js parses Douyin quality labels and picks the highest gear', () => {
+  const code = readFileSync(new URL('../quality.js', import.meta.url), 'utf8');
+  const windowStub = { addEventListener() {}, postMessage() {} };
+  const context = vm.createContext({
+    window: windowStub,
+    document: { querySelector: () => null, querySelectorAll: () => [] },
+    location: { hostname: 'www.douyin.com' },
+    setInterval: () => 1,
+    clearInterval() {},
+    console,
+  });
+  vm.runInContext(code, context);
+  const api = windowStub.__globalSpeedQuality;
+
+  assert.equal(api.douyinParseLabelResolution('标清 540P'), 540);
+  assert.equal(api.douyinParseLabelResolution('高清 1080P'), 1080);
+  assert.equal(api.douyinParseLabelResolution('高清 2K'), 1440);
+  assert.equal(api.douyinParseLabelResolution('超高清 4K'), 2160);
+  assert.equal(api.douyinParseLabelResolution('智能'), 0);
+
+  const best = api.pickHighestDouyinGear([
+    { key: '5', label: '高清 1080P', gearName: 'normal_1080_0' },
+    { key: '20', label: '超高清 4K', gearName: 'normal_4k_0' },
+    { key: '0', label: '智能', gearName: '' },
+  ]);
+  assert.equal(best.key, '20');
+  assert.equal(api.pickHighestDouyinGear([{ key: '0', label: '智能', gearName: '' }]), null);
+});
+
+test('quality.js selects the highest Douyin quality once per video and keeps menu choices', () => {
+  const code = readFileSync(new URL('../quality.js', import.meta.url), 'utf8');
+  const listeners = {};
+  let pollFn = null;
+  let now = 1000;
+  const clicks = [];
+  const player = {
+    curDefinition: { vid: 'vid-1' },
+    curClarity: '0',
+    gearList: [
+      { key: '20', label: '超高清 4K', gearName: 'normal_4k_0' },
+      { key: '10', label: '高清 2K', gearName: 'normal_2k_0' },
+      { key: '5', label: '高清 1080P', gearName: 'normal_1080_0' },
+      { key: '3', label: '标清 540P', gearName: 'lower_540_0' },
+      { key: '0', label: '智能', gearName: '' },
+    ],
+  };
+  const itemSpecs = [
+    { text: '超高清 8K', locked: true, key: '40' },
+    { text: '超高清 4K', key: '20' },
+    { text: '高清 2K', key: '10' },
+    { text: '高清 1080P', key: '5' },
+    { text: '标清 540P', key: '3' },
+    { text: '智能', key: '0' },
+  ];
+  const items = itemSpecs.map((spec) => {
+    const item = {
+      textContent: spec.text,
+      key: spec.key,
+      selected: spec.key === '0',
+      querySelector(selector) {
+        return spec.locked && selector === '.loginV2' ? {} : null;
+      },
+      click() {
+        clicks.push(spec.text);
+        if (spec.locked) return;
+        player.curClarity = spec.key;
+        for (const other of items) other.selected = other === item;
+      },
+    };
+    return item;
+  });
+  const menu = {
+    querySelectorAll(selector) {
+      if (selector === '.item') return items;
+      return [];
+    },
+    querySelector(selector) {
+      if (selector === '.item.selected') return items.find((item) => item.selected) || null;
+      return null;
+    },
+  };
+  player.root = {
+    querySelectorAll(selector) {
+      return selector === '.xgplayer-playclarity-setting' ? [menu] : [];
+    },
+  };
+
+  const windowStub = {
+    addEventListener(type, fn) {
+      (listeners[type] ||= []).push(fn);
+    },
+    postMessage() {},
+    player,
+  };
+  const context = vm.createContext({
+    window: windowStub,
+    document: { querySelector: () => null, querySelectorAll: () => [] },
+    location: { hostname: 'www.douyin.com', pathname: '/video/1', search: '' },
+    setInterval(fn) {
+      pollFn = fn;
+      return 1;
+    },
+    clearInterval() {},
+    Date: { now: () => now },
+    MouseEvent: function () {},
+    console,
+  });
+  vm.runInContext(code, context);
+
+  const onMessage = listeners.message[0];
+  onMessage({ data: { channel: '__global_speed_quality__', type: 'STATE', enabled: true } });
+  // 8K is login-locked, so the unlocked 4K option is clicked.
+  assert.deepEqual(clicks, ['超高清 4K']);
+
+  now += 100;
+  pollFn();
+  assert.equal(windowStub.__globalSpeedQuality.getState().douyinQuality, '超高清4K');
+
+  // Manual quality switch is respected on the same video.
+  items.find((item) => item.textContent === '标清 540P').click();
+  clicks.length = 0;
+  now += 1200;
+  pollFn();
+  assert.deepEqual(clicks, []);
+
+  // A new video auto-selects the highest quality again.
+  player.curDefinition = { vid: 'vid-2' };
+  player.curClarity = '0';
+  for (const item of items) item.selected = item.textContent === '智能';
+  pollFn();
+  assert.deepEqual(clicks, ['超高清 4K']);
+});
+
 
 test('clampSpeed validates and clamps to 0.1–16', () => {
   assert.equal(clampSpeed(0), 0.1);

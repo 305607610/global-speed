@@ -140,6 +140,13 @@ async function handleMessage(message, sender) {
       return { settings, state };
     }
 
+    case MSG.SET_FORCE_QUALITY: {
+      if (typeof message.forceQuality !== 'boolean') throw new Error('无效的画质开关状态');
+      const settings = await updateSettings({ forceQuality: message.forceQuality });
+      const state = await stateForTabIfPossible(message, sender, settings);
+      return { settings, state };
+    }
+
     case MSG.GET_ALL_RULES: {
       const { settings, rules } = await getState();
       return { settings, rules, maxRules: MAX_RULES };
@@ -210,6 +217,7 @@ function buildState(tab, settings, rules) {
     rulesCount,
     enabled: settings.enabled,
     defaultSpeed: settings.defaultSpeed,
+    forceQuality: settings.enabled && settings.forceQuality === true,
     settings,
   };
 
@@ -225,6 +233,7 @@ function buildState(tab, settings, rules) {
     rulesCount,
     enabled: effective.enabled,
     defaultSpeed: effective.defaultSpeed,
+    forceQuality: effective.forceQuality,
     settings,
   };
 }
@@ -236,6 +245,7 @@ function effectiveMessage(state) {
     enforce: state.enforce,
     enabled: state.enabled,
     defaultSpeed: state.defaultSpeed,
+    forceQuality: state.forceQuality,
     ruleDomain: state.ruleDomain,
     host: state.host,
   };

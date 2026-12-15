@@ -5,6 +5,7 @@ import { clampSpeed, formatSpeed } from '../shared/speed.js';
 const els = {
   enabled: document.getElementById('enabled'),
   defaultSpeed: document.getElementById('defaultSpeed'),
+  forceQuality: document.getElementById('forceQuality'),
   addForm: document.getElementById('addForm'),
   addDomain: document.getElementById('addDomain'),
   addSpeed: document.getElementById('addSpeed'),
@@ -15,7 +16,7 @@ const els = {
   toast: document.getElementById('toast'),
 };
 
-let settings = { enabled: true, defaultSpeed: 1 };
+let settings = { enabled: true, defaultSpeed: 1, forceQuality: false };
 let rules = {};
 let toastTimer = null;
 let refreshTimer = null;
@@ -45,6 +46,7 @@ async function init() {
 function wireEvents() {
   els.enabled.addEventListener('change', () => setEnabled(els.enabled.checked));
   els.defaultSpeed.addEventListener('change', updateDefaultSpeed);
+  els.forceQuality.addEventListener('change', () => setForceQuality(els.forceQuality.checked));
   els.addForm.addEventListener('submit', addRule);
 }
 
@@ -81,6 +83,7 @@ async function send(type, payload = {}) {
 
 function render() {
   els.enabled.checked = Boolean(settings.enabled);
+  els.forceQuality.checked = Boolean(settings.forceQuality);
   if (document.activeElement !== els.defaultSpeed) {
     els.defaultSpeed.value = formatSpeed(settings.defaultSpeed);
   }
@@ -258,6 +261,18 @@ async function setEnabled(enabled) {
     showToast(settings.enabled ? '扩展已启用' : '扩展已暂停');
   } catch (error) {
     els.enabled.checked = !enabled;
+    showToast(error.message, 'error');
+  }
+}
+
+async function setForceQuality(forceQuality) {
+  try {
+    const response = await send(MSG.SET_FORCE_QUALITY, { forceQuality });
+    if (response.settings) settings = { ...settings, ...response.settings };
+    els.forceQuality.checked = Boolean(settings.forceQuality);
+    showToast(settings.forceQuality ? '已开启默认最高画质' : '已关闭默认最高画质');
+  } catch (error) {
+    els.forceQuality.checked = !forceQuality;
     showToast(error.message, 'error');
   }
 }

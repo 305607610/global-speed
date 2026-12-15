@@ -11,6 +11,7 @@ The extension stores the following in `chrome.storage.sync`:
 - Per-site playback speed rules (domain names and speeds)
 - The default playback speed
 - Whether the extension is enabled
+- Whether the default highest quality option is enabled
 
 This data stays in the browser's extension storage. If the user enables browser sync, the browser may sync it across the user's own devices. The developer does not receive it.
 
@@ -18,6 +19,7 @@ This data stays in the browser's extension storage. If the user enables browser 
 
 - The current tab's hostname, solely to match per-site rules
 - HTML5 `<video>` elements on pages, solely to set `playbackRate`
+- Site player quality controls and interfaces (e.g. YouTube, Bilibili, Douyin, or common HLS/DASH player libraries), solely when the user enables the highest quality option, to select the highest available quality
 
 The extension does not read page text, form data, passwords, or browsing history, and does not transmit any page content.
 
