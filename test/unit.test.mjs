@@ -198,6 +198,53 @@ test('quality.js forces the highest YouTube quality when enabled', () => {
   assert.equal(calls.length, 0);
 });
 
+test('quality.js never answers QUERY with another QUERY (no message ping-pong)', () => {
+  const code = readFileSync(new URL('../quality.js', import.meta.url), 'utf8');
+  const CHANNEL = '__global_speed_quality__';
+  const listeners = [];
+  const queue = [];
+  const posted = [];
+  const windowStub = {
+    addEventListener(type, fn) {
+      if (type === 'message') listeners.push(fn);
+    },
+    postMessage(data) {
+      posted.push(data);
+      queue.push({ data });
+    },
+  };
+  const context = vm.createContext({
+    window: windowStub,
+    document: { querySelector: () => null, querySelectorAll: () => [] },
+    location: { hostname: 'gitlab.example.test' },
+    setInterval: () => 1,
+    clearInterval() {},
+    console,
+  });
+  vm.runInContext(code, context);
+
+  // Simulate the browser's same-window message bus plus content.js replying
+  // to QUERY with STATE. The old echo handler kept producing QUERY forever.
+  let delivered = 0;
+  while (queue.length > 0 && delivered < 50) {
+    const event = queue.shift();
+    delivered += 1;
+    for (const listener of [...listeners]) listener(event);
+    if (event.data?.type === 'QUERY') {
+      windowStub.postMessage({ channel: CHANNEL, type: 'STATE', enabled: false }, '*');
+    }
+  }
+
+  assert.equal(queue.length, 0, 'message queue should settle');
+  assert.deepEqual(
+    posted.map((message) => message.type),
+    ['QUERY', 'STATE'],
+    'the initial QUERY should receive exactly one STATE and no echoed QUERY',
+  );
+  assert.equal(windowStub.__globalSpeedQuality.getState().known, true);
+  assert.equal(windowStub.__globalSpeedQuality.getState().enabled, false);
+});
+
 test('quality.js parses Douyin quality labels and picks the highest gear', () => {
   const code = readFileSync(new URL('../quality.js', import.meta.url), 'utf8');
   const windowStub = { addEventListener() {}, postMessage() {} };

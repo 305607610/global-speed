@@ -975,9 +975,12 @@
         resolve();
       }
       setEnabled(Boolean(data.enabled));
-    } else if (data.type === 'QUERY') {
-      window.postMessage({ channel: CHANNEL, type: 'QUERY' }, '*');
     }
+    // Never answer a QUERY here: this script posts the initial QUERY itself,
+    // and same-window messages are delivered back to this listener. Replying
+    // to QUERY with another QUERY caused an endless postMessage loop that
+    // flooded the event loop on every page (high CPU/memory use and delayed or
+    // missing lazy-mounted UI, e.g. GitLab's "Invite members" button).
   });
 
   window.postMessage({ channel: CHANNEL, type: 'QUERY' }, '*');
