@@ -261,7 +261,10 @@ test('quality.js parses Douyin quality labels and picks the highest gear', () =>
 
   assert.equal(api.douyinParseLabelResolution('标清 540P'), 540);
   assert.equal(api.douyinParseLabelResolution('高清 1080P'), 1080);
+  assert.equal(api.douyinParseLabelResolution('超清 2K'), 1440);
   assert.equal(api.douyinParseLabelResolution('高清 2K'), 1440);
+  assert.equal(api.douyinParseLabelResolution('超清 4K'), 2160);
+  assert.equal(api.douyinParseLabelResolution('超清4K HDR'), 2160);
   assert.equal(api.douyinParseLabelResolution('超高清 4K'), 2160);
   assert.equal(api.douyinParseLabelResolution('智能'), 0);
 
@@ -376,6 +379,253 @@ test('quality.js selects the highest Douyin quality once per video and keeps men
   for (const item of items) item.selected = item.textContent === '智能';
   pollFn();
   assert.deepEqual(clicks, ['超高清 4K']);
+});
+
+test('quality.js does not downgrade Douyin auto playback when higher tiers are login-gated', () => {
+  const code = readFileSync(new URL('../quality.js', import.meta.url), 'utf8');
+  const listeners = {};
+  let pollFn = null;
+  let now = 1000;
+  const clicks = [];
+  const specs = [
+    { key: '20', text: '超清 4K', login: true, gearName: 'adapt_lowest_4_1', height: 2160 },
+    { key: '10', text: '超清 2K', login: true, gearName: 'adapt_lowest_1440_1', height: 1440 },
+    { key: '5', text: '高清 1080P', login: true, gearName: 'normal_1080_0', height: 1080 },
+    { key: '4', text: '高清 720P', login: false, gearName: 'low_720_0', height: 720 },
+    { key: '3', text: '标清 540P', login: false, gearName: 'lower_540_0', height: 540 },
+  ];
+  const player = {
+    curDefinition: { vid: 'vid-4k', width: 3500, height: 2160 },
+    curClarity: '0',
+    gearList: [
+      ...specs.map((spec) => ({
+        key: spec.key,
+        label: spec.text,
+        gearName: spec.gearName,
+        gearType: Number(spec.key),
+      })),
+      { key: '0', label: '智能', gearName: '', gearType: 0 },
+    ],
+    plugins: { playclaritysettingplugin: { config: { userInfo: { isLogin: false } } } },
+  };
+  const items = specs.map((spec) => {
+    const item = {
+      textContent: spec.login ? `${spec.text}登录即享` : spec.text,
+      selected: false,
+      querySelector(selector) {
+        return spec.login && selector === '.loginV2' ? {} : null;
+      },
+      click() {
+        clicks.push(spec.text);
+        player.curClarity = spec.key;
+        player.curDefinition = { ...player.curDefinition, height: spec.height };
+        for (const other of items) other.selected = other === item;
+      },
+    };
+    return item;
+  });
+  const menu = {
+    querySelectorAll(selector) {
+      return selector === '.item' ? items : [];
+    },
+    querySelector(selector) {
+      if (selector === '.item.selected') return items.find((item) => item.selected) || null;
+      return null;
+    },
+  };
+  player.root = { querySelectorAll: (selector) => (selector === '.xgplayer-playclarity-setting' ? [menu] : []) };
+
+  const windowStub = {
+    addEventListener(type, fn) {
+      (listeners[type] ||= []).push(fn);
+      return undefined;
+    },
+    postMessage() {},
+    player,
+  };
+  const context = vm.createContext({
+    window: windowStub,
+    document: { querySelector: () => null, querySelectorAll: () => [] },
+    location: { hostname: 'www.douyin.com', pathname: '/video/1', search: '' },
+    setInterval(fn) {
+      pollFn = fn;
+      return 1;
+    },
+    clearInterval() {},
+    Date: { now: () => now },
+    MouseEvent: function () {},
+    console,
+  });
+  vm.runInContext(code, context);
+
+  const onMessage = listeners.message[0];
+  onMessage({ data: { channel: '__global_speed_quality__', type: 'STATE', enabled: true } });
+  // Auto mode already delivers 2160p; the only selectable tiers top out at
+  // 720p, so clicking anything here would be a downgrade.
+  assert.deepEqual(clicks, []);
+  assert.equal(player.curClarity, '0');
+  assert.equal(windowStub.__globalSpeedQuality.getState().douyinQuality, '保持当前 2160P');
+
+  // Once auto drops to 540p, the unlocked 720p tier is an upgrade again.
+  player.curDefinition = { vid: 'vid-4k', width: 960, height: 540 };
+  now += 1200;
+  pollFn();
+  assert.deepEqual(clicks, ['高清 720P']);
+  assert.equal(player.curClarity, '4');
+});
+
+test('quality.js picks current Douyin 超清 4K for the alternate player when logged in', () => {
+  const code = readFileSync(new URL('../quality.js', import.meta.url), 'utf8');
+  const listeners = {};
+  let pollFn = null;
+  let now = 1000;
+  const clicks = [];
+  const specs = [
+    { key: '20', text: '超清 4K', gearName: 'normal_4k_0', width: 3840, height: 2160 },
+    { key: '10', text: '超清 2K', gearName: 'normal_2k_0', width: 2560, height: 1440 },
+    { key: '5', text: '高清 1080P', gearName: 'normal_1080_0', width: 1920, height: 1080 },
+    { key: '4', text: '高清 720P', gearName: 'low_720_0', width: 1280, height: 720 },
+  ];
+  const player = {
+    curDefinition: { vid: 'vid-2', width: 1920, height: 1080 },
+    curClarity: '0',
+    gearList: specs.map((spec) => ({ key: spec.key, label: spec.text, gearName: spec.gearName })),
+    plugins: { playclaritysettingplugin: { config: { userInfo: { isLogin: true } } } },
+  };
+  const items = specs.map((spec) => {
+    const item = {
+      textContent: spec.text,
+      selected: false,
+      querySelector: () => null,
+      click() {
+        clicks.push(spec.text);
+        player.curClarity = spec.key;
+        player.curDefinition = { ...player.curDefinition, width: spec.width, height: spec.height };
+        for (const other of items) other.selected = other === item;
+      },
+    };
+    return item;
+  });
+  const menu = {
+    querySelectorAll: (selector) => (selector === '.item' ? items : []),
+    querySelector: (selector) => (selector === '.item.selected' ? items.find((item) => item.selected) || null : null),
+  };
+  player.root = {
+    querySelectorAll: (selector) => (selector === '.douyin-player-playclarity-setting' ? [menu] : []),
+  };
+  const windowStub = {
+    addEventListener(type, fn) {
+      (listeners[type] ||= []).push(fn);
+    },
+    postMessage() {},
+    player,
+  };
+  const context = vm.createContext({
+    window: windowStub,
+    document: { querySelector: () => null, querySelectorAll: () => [] },
+    location: { hostname: 'www.douyin.com', pathname: '/video/2', search: '' },
+    setInterval(fn) {
+      pollFn = fn;
+      return 1;
+    },
+    clearInterval() {},
+    Date: { now: () => now },
+    MouseEvent: function () {},
+    console,
+  });
+  vm.runInContext(code, context);
+  const onMessage = listeners.message[0];
+  onMessage({ data: { channel: '__global_speed_quality__', type: 'STATE', enabled: true } });
+  assert.deepEqual(clicks, ['超清 4K']);
+  assert.equal(player.curClarity, '20');
+
+  now += 1200;
+  pollFn();
+  assert.equal(windowStub.__globalSpeedQuality.getState().douyinQuality, '超清4K');
+  assert.deepEqual(clicks, ['超清 4K']);
+});
+
+test('quality.js falls back when Douyin reports the clicked tier before the stream actually switches', () => {
+  const code = readFileSync(new URL('../quality.js', import.meta.url), 'utf8');
+  const listeners = {};
+  let pollFn = null;
+  let now = 1000;
+  const clicks = [];
+  const specs = [
+    { key: '20', text: '超清 4K', gearName: 'normal_4k_0', height: 2160, applies: false },
+    { key: '5', text: '高清 1080P', gearName: 'normal_1080_0', height: 1080, applies: true },
+  ];
+  const player = {
+    curDefinition: { vid: 'vid-3', width: 1920, height: 1080 },
+    curClarity: '0',
+    gearList: specs.map((spec) => ({ key: spec.key, label: spec.text, gearName: spec.gearName })),
+    plugins: { playclaritysettingplugin: { config: { userInfo: { isLogin: true } } } },
+  };
+  const items = specs.map((spec) => {
+    const item = {
+      textContent: spec.text,
+      selected: false,
+      querySelector: () => null,
+      click() {
+        clicks.push(spec.text);
+        // Douyin updates curClarity synchronously on click, but a tier that
+        // cannot be decoded/loaded never changes the real stream resolution.
+        player.curClarity = spec.key;
+        if (spec.applies) {
+          player.curDefinition = { ...player.curDefinition, height: spec.height };
+        }
+        for (const other of items) other.selected = other === item;
+      },
+    };
+    return item;
+  });
+  const menu = {
+    querySelectorAll: (selector) => (selector === '.item' ? items : []),
+    querySelector: (selector) => (selector === '.item.selected' ? items.find((item) => item.selected) || null : null),
+  };
+  player.root = { querySelectorAll: (selector) => (selector === '.xgplayer-playclarity-setting' ? [menu] : []) };
+  const windowStub = {
+    addEventListener(type, fn) {
+      (listeners[type] ||= []).push(fn);
+    },
+    postMessage() {},
+    player,
+  };
+  const context = vm.createContext({
+    window: windowStub,
+    document: { querySelector: () => null, querySelectorAll: () => [] },
+    location: { hostname: 'www.douyin.com', pathname: '/video/3', search: '' },
+    setInterval(fn) {
+      pollFn = fn;
+      return 1;
+    },
+    clearInterval() {},
+    Date: { now: () => now },
+    MouseEvent: function () {},
+    console,
+  });
+  vm.runInContext(code, context);
+  const onMessage = listeners.message[0];
+  onMessage({ data: { channel: '__global_speed_quality__', type: 'STATE', enabled: true } });
+  assert.deepEqual(clicks, ['超清 4K']);
+  assert.equal(player.curClarity, '20');
+
+  // Still loading: do not mark 4K as applied while the actual stream is 1080p.
+  now += 5000;
+  pollFn();
+  assert.deepEqual(clicks, ['超清 4K']);
+  assert.equal(windowStub.__globalSpeedQuality.getState().douyinQuality, '');
+
+  // Grace period elapsed without a real switch: fall back to a working tier.
+  now += 4000;
+  pollFn();
+  assert.deepEqual(clicks, ['超清 4K', '高清 1080P']);
+  assert.equal(player.curClarity, '5');
+
+  now += 1000;
+  pollFn();
+  assert.equal(windowStub.__globalSpeedQuality.getState().douyinQuality, '高清1080P');
+  assert.deepEqual(clicks, ['超清 4K', '高清 1080P']);
 });
 
 

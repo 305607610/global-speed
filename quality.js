@@ -248,6 +248,11 @@
     '20': 2160,
     '30': 2160, // HDR 4K
   };
+  const DOUYIN_MENU_SELECTORS = [
+    '.xgplayer-playclarity-setting',
+    '.douyin-player-playclarity-setting',
+  ];
+  const DOUYIN_SWITCH_TIMEOUT = 8000;
 
   const debug = { douyinQuality: '' };
   const douyinAuto = {
@@ -292,17 +297,30 @@
   }
 
   function douyinMenuRoots(player) {
+    const queryMenus = (scope) => {
+      const found = [];
+      for (const selector of DOUYIN_MENU_SELECTORS) {
+        try {
+          for (const menu of scope.querySelectorAll(selector)) {
+            if (!found.includes(menu)) found.push(menu);
+          }
+        } catch {
+          // Try the other menu implementation.
+        }
+      }
+      return found;
+    };
     try {
       const root = player?.root || player?.config?.el;
       if (root && typeof root.querySelectorAll === 'function') {
-        const menus = [...root.querySelectorAll('.xgplayer-playclarity-setting')];
+        const menus = queryMenus(root);
         if (menus.length > 0) return menus;
       }
     } catch {
       // Fall back to the document below.
     }
     try {
-      return [...document.querySelectorAll('.xgplayer-playclarity-setting')];
+      return queryMenus(document);
     } catch {
       return [];
     }
@@ -356,6 +374,7 @@
         candidates.push({
           key,
           label: normalized,
+          resolution,
           score: resolution * 1000 + keyNum,
           item,
         });
@@ -408,6 +427,28 @@
     return false;
   }
 
+  function douyinCurrentResolution(player) {
+    let width = 0;
+    let height = 0;
+    try {
+      width = Number(player?.curDefinition?.width) || 0;
+      height = Number(player?.curDefinition?.height) || 0;
+    } catch {
+      // Fall back to the video element below.
+    }
+    if (!width || !height) {
+      try {
+        const video = document.querySelector('video');
+        width = width || Number(video?.videoWidth) || 0;
+        height = height || Number(video?.videoHeight) || 0;
+      } catch {
+        // Ignore; no measurable current resolution.
+      }
+    }
+    if (width > 0 && height > 0) return Math.min(width, height);
+    return height || width || 0;
+  }
+
   function applyDouyin() {
     if (!isDouyin) return;
     const player = window.player;
@@ -425,16 +466,32 @@
 
     if (douyinAuto.pending) {
       const pending = douyinAuto.pending;
+      const elapsed = Date.now() - pending.at;
       if (douyinSelectedMatches(player, pending)) {
-        douyinAuto.applied = true;
+        // Newer Douyin builds update player.curClarity as soon as the menu
+        // item is clicked, before changeDefinition() finishes (and even when
+        // it fails). Confirm the real stream resolution actually improved
+        // before declaring success; otherwise fall back after a grace period.
+        const currentResolution = douyinCurrentResolution(player);
+        const reached =
+          !pending.resolution ||
+          currentResolution <= 0 ||
+          currentResolution >= pending.resolution;
+        if (reached) {
+          douyinAuto.applied = true;
+          douyinAuto.pending = null;
+          debug.douyinQuality = pending.label;
+          return;
+        }
+        if (elapsed < DOUYIN_SWITCH_TIMEOUT) return;
+        douyinAuto.failed.add(pending.key || pending.label);
         douyinAuto.pending = null;
-        debug.douyinQuality = pending.label;
-        return;
+      } else {
+        if (elapsed < 700) return;
+        // The click did not register (usually a locked quality); try the next one.
+        douyinAuto.failed.add(pending.key || pending.label);
+        douyinAuto.pending = null;
       }
-      if (Date.now() - pending.at < 700) return;
-      // The click did not take effect (usually a locked quality); try the next one.
-      douyinAuto.failed.add(pending.key || pending.label);
-      douyinAuto.pending = null;
     }
 
     if (douyinAuto.applied) return;
@@ -450,6 +507,15 @@
     if (douyinSelectedMatches(player, target)) {
       douyinAuto.applied = true;
       debug.douyinQuality = target.label;
+      return;
+    }
+    // Newer Douyin builds expose adaptive playback that can already deliver
+    // 4K/2K while the manual menu marks those tiers as "登录即享" and only
+    // leaves lower tiers selectable. Locking the highest selectable tier would
+    // then downgrade a better auto stream, so keep the current stream instead.
+    const currentResolution = douyinCurrentResolution(player);
+    if (target.resolution > 0 && currentResolution > 0 && target.resolution < currentResolution) {
+      debug.douyinQuality = `保持当前 ${currentResolution}P`;
       return;
     }
     if (clickDouyinItem(target.item)) {
